@@ -795,8 +795,11 @@ static int32_t gsl_graph_send_nonpersist_cal(struct gsl_graph *graph,
 
 	rc = gsl_send_spf_cmd_wait_for_basic_rsp(&gsl_msg.gpr_packet,
 		&graph->graph_signal[GRAPH_CTRL_GRP2_CMD_SIG]);
-	if (rc)
+	if (rc == AR_EALREADY) {
+		GSL_DBG("non-perist cal already applied");
+	} else if (rc) {
 		GSL_ERR("send non-perist cal failed %d", rc);
+	}
 
 exit:
 	gsl_msg_free(&gsl_msg);
@@ -2061,7 +2064,12 @@ static int32_t gsl_graph_set_sg_cal(struct gsl_graph *graph,
 	sg_objs_list.sg_objs = gkv_node->sg_array;
 
 	rc = gsl_graph_send_nonpersist_cal(graph, sgid_list, prior_ckv, new_ckv);
-	if (rc == AR_ENOTEXIST || rc == AR_EUNSUPPORTED) {
+	/*
+	 * AR_EALREADY: the DSP already holds this calibration. Carry on, so that
+	 * the persist calibration is sent and the new CKV is cached; otherwise
+	 * every later CKV is diffed against a stale prior CKV.
+	 */
+	if (rc == AR_ENOTEXIST || rc == AR_EUNSUPPORTED || rc == AR_EALREADY) {
 		GSL_DBG("graph send non-persist cal warning %d", rc);
 		rc = AR_EOK;
 	} else if (rc) {
